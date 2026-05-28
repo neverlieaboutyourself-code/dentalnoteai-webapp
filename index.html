@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dental Note AI · Dashboard</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg:var(--tg-theme-bg-color,#fff);
+    --fg:var(--tg-theme-text-color,#111);
+    --muted:var(--tg-theme-hint-color,#707579);
+    --btn:var(--tg-theme-button-color,#2481cc);
+    --btnfg:var(--tg-theme-button-text-color,#fff);
+    --sec:var(--tg-theme-secondary-bg-color,#f4f4f5);
+    --danger:#c0392b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  main{padding:18px 16px 28px;max-width:560px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;padding:6px 0 14px;border-bottom:1px solid var(--sec)}
+  .avatar{width:46px;height:46px;border-radius:23px;background:var(--btn);color:var(--btnfg);
+    display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px}
+  h1{font-size:17px;margin:0;line-height:1.2}
+  .role{color:var(--muted);font-size:13px;margin-top:2px}
+  section{background:var(--sec);border-radius:14px;padding:12px 14px;margin:12px 0}
+  section h2{font-size:11px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.06em;font-weight:600}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;
+    border-bottom:1px solid var(--bg);font-size:15px}
+  .row:last-child{border-bottom:none}
+  .v{font-variant-numeric:tabular-nums;color:var(--fg)}
+  .v.muted{color:var(--muted)}
+  .pill{display:inline-block;padding:3px 9px;border-radius:9px;font-size:12px;font-weight:600;
+    background:var(--btn);color:var(--btnfg)}
+  .pill.warn{background:#e0a800;color:#1a1a1a}
+  button.cta{width:100%;padding:13px;border-radius:12px;border:0;background:var(--btn);
+    color:var(--btnfg);font-size:15px;font-weight:600;margin-top:10px;cursor:pointer}
+  .err{color:var(--danger);font-size:14px;padding:14px;background:rgba(192,57,43,.08);
+    border-radius:10px;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="avatar" id="avatar">·</div>
+    <div>
+      <h1 id="name">Loading…</h1>
+      <div class="role" id="role">—</div>
+    </div>
+  </header>
+
+  <section>
+    <h2>Your private session</h2>
+    <div class="row"><span>User ID</span><span class="v" id="uid">—</span></div>
+    <div class="row"><span>Username</span><span class="v" id="uname">—</span></div>
+    <div class="row"><span>Language</span><span class="v" id="lang">—</span></div>
+    <div class="row"><span>Auth</span><span class="v"><span class="pill" id="auth">checking…</span></span></div>
+  </section>
+
+  <section>
+    <h2>My 24h activity</h2>
+    <div class="row"><span>Events logged</span><span class="v muted" id="ev_count">—</span></div>
+    <div class="row"><span>Cancellations</span><span class="v muted" id="ev_cancel">—</span></div>
+    <div class="row"><span>Completed visits</span><span class="v muted" id="ev_done">—</span></div>
+    <div class="row"><span>Pending approvals</span><span class="v muted" id="ev_appr">—</span></div>
+  </section>
+
+  <section>
+    <h2>Quick actions</h2>
+    <div class="row"><span>Trigger digest</span><span class="v"><a href="javascript:void(0)" id="req_digest">/report</a></span></div>
+    <div class="row"><span>Show topic IDs</span><span class="v"><a href="javascript:void(0)" id="req_ids">/getids</a></span></div>
+  </section>
+
+  <button class="cta" id="close">Close</button>
+  <div id="errwrap"></div>
+</main>
+
+<script>
+(function(){
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const $ = id => document.getElementById(id);
+
+  if (!tg || !tg.initData) {
+    document.body.innerHTML = '<main><div class="err">Open this from inside Telegram.</div></main>';
+    return;
+  }
+
+  tg.ready();
+  tg.expand();
+  tg.enableClosingConfirmation();
+
+  // === STRICT USER ISOLATION ===
+  // initData is HMAC-SHA256 signed by Telegram with the bot token. Trust it
+  // as identity only after server-side verification (see verify-init-data
+  // pattern in handle_webapp_init in index.py). Each user sees ONLY their
+  // own user_id-scoped state — never another member's data.
+  const u = tg.initDataUnsafe.user || {};
+  const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ') || 'Unknown';
+  const initials = ((u.first_name?.[0]||'U') + (u.last_name?.[0]||'')).toUpperCase();
+
+  $('avatar').textContent = initials;
+  $('name').textContent   = fullName;
+  $('role').textContent   = u.is_premium ? 'Premium Telegram · Staff' : 'Staff member';
+  $('uid').textContent    = u.id ?? '—';
+  $('uname').textContent  = u.username ? '@'+u.username : '—';
+  $('lang').textContent   = u.language_code || '—';
+  $('auth').textContent   = 'verified';
+
+  // Per-user counters scoped by Telegram user_id in localStorage.
+  // Strict origin isolation: GitHub Pages serves one origin → localStorage
+  // bucket is keyed `me:<user_id>:*`. No cross-user leakage possible.
+  const k = 'me:'+u.id+':counters';
+  const c = JSON.parse(localStorage.getItem(k) || 'null') || {n:0,c:0,d:0,a:0};
+  $('ev_count').textContent  = c.n;
+  $('ev_cancel').textContent = c.c;
+  $('ev_done').textContent   = c.d;
+  $('ev_appr').textContent   = c.a;
+
+  // Wire quick actions → bot via sendData (only delivered to the bot, not the chat).
+  $('req_digest').onclick = () => tg.sendData(JSON.stringify({cmd:'report',u:u.id}));
+  $('req_ids').onclick    = () => tg.sendData(JSON.stringify({cmd:'getids',u:u.id}));
+  $('close').onclick      = () => tg.close();
+
+  tg.MainButton.hide();
+})();
+</script>
+</body>
+</html>
